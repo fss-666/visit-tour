@@ -303,6 +303,24 @@ const DAY_COLORS = ["#1a6d4f", "#2f6fa2", "#b0631f", "#7a3f9d"];
 const UI = {"choose": "Choose a map app", "cancel": "Cancel"};
 const MAP_NAMES = {"amap": "Amap", "baidu": "Baidu Maps", "qq": "Tencent Maps"};
 
+// 顶部错误可视化：任何脚本错误都显示出来，不再静默
+window.onerror = function(msg, src, line) {
+  var b = document.getElementById('err-banner');
+  if (!b) {
+    b = document.createElement('div');
+    b.id = 'err-banner';
+    b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#b3261e;color:#fff;font-size:11px;padding:4px 8px;word-break:break-all;';
+    document.body.appendChild(b);
+  }
+  b.textContent = '脚本错误: ' + msg + ' @' + line;
+};
+
+function flatPts(idxs) {
+  const out = [];
+  idxs.forEach(i => { LEGS[i].pts.forEach(p => out.push([p[1], p[0]])); });
+  return out;
+}
+try {
 // ---- 可见段集合（按天筛选），几何随筛选重建 ----
 let sel = null; // null = 全部
 function visIdx() {
@@ -337,7 +355,7 @@ LEGS.forEach(leg => {
   baseLayers.push(L.polyline(leg.pts.map(p=>[p[1],p[0]]), {color:c, weight:5, opacity:.15}).addTo(map));
   animLayers.push(L.polyline([], {color:c, weight:5, opacity:.9}).addTo(map));
 });
-const bounds = L.latLngBounds(LEGS.flatMap(l => l.pts.map(p=>[p[1],p[0]])));
+const bounds = L.latLngBounds(flatPts(visIdx()));
 
 const pins = STATIONS.map(s => {
   const icon = L.divIcon({className:'st-pin', html:`<div class="b"><i>${s.n}</i></div>`, iconSize:[30,38], iconAnchor:[15,34]});
@@ -375,7 +393,7 @@ function applyDay(d) {
       animLayers[i].setLatLngs([]);
     }
   });
-  const pts = vi.flatMap(i => LEGS[i].pts.map(p=>[p[1],p[0]]));
+  const pts = flatPts(vi);
   if (pts.length) {
     car.setLatLng(pts[0]);
     map.flyToBounds(L.latLngBounds(pts), {padding:[40,40]});
@@ -390,7 +408,7 @@ function play() {
     const t = (now - t0) / DUR;
     if (t >= 1) {
       vi.forEach(i => animLayers[i].setLatLngs(LEGS[i].pts.map(p=>[p[1],p[0]])));
-      const pts = vi.flatMap(i => LEGS[i].pts.map(p=>[p[1],p[0]]));
+      const pts = flatPts(vi);
       if (pts.length) map.flyToBounds(L.latLngBounds(pts), {padding:[40,40], duration:1});
       raf = null; return;
     }
@@ -430,10 +448,14 @@ document.getElementById('btn-sat').addEventListener('click', e => {
 const io = new IntersectionObserver(es => {
   es.forEach(en => {
     const idx = STATIONS.findIndex(s => 's'+s.n === en.target.id);
-    if (idx >= 0) pins[idx]._icon?.classList.toggle('cur', en.isIntersecting);
+    if (idx >= 0 && pins[idx].getElement()) pins[idx].getElement().classList.toggle('cur', en.isIntersecting);
   });
 }, {threshold:.3});
 document.querySelectorAll('.station').forEach(el => io.observe(el));
+} catch (mapErr) {
+  var mc = document.getElementById('map');
+  if (mc) mc.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#999;font-size:13px;">地图加载失败：' + mapErr.message + '</div>';
+}
 
 // ---- 导航：微信内调原生地图（openLocation），微信外弹选择框 ----
 // 微信内置浏览器拦截本地页面的外链跳转，必须走 WeixinJSBridge
