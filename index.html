@@ -446,24 +446,34 @@ function go(key) { if (curLinks) location.href = curLinks[key]; }
 document.getElementById('opt-amap').addEventListener('click', () => go('amap'));
 document.getElementById('opt-baidu').addEventListener('click', () => go('baidu'));
 document.getElementById('opt-qq').addEventListener('click', () => go('qq'));
+function showSheet(st) {
+  curLinks = LINKS['s' + st.n];
+  document.getElementById('opt-amap').textContent = MAP_NAMES.amap;
+  document.getElementById('opt-baidu').textContent = MAP_NAMES.baidu;
+  document.getElementById('opt-qq').textContent = MAP_NAMES.qq;
+  mask.classList.add('show'); sheet.classList.add('show');
+}
 document.querySelectorAll('.nav-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     const st = STATIONS.find(s => 's' + s.n === btn.dataset.stn);
     if (IN_WX && window.WeixinJSBridge && window.WeixinJSBridge.invoke) {
-      // 微信原生地图：自带定位/导航按钮
-      window.WeixinJSBridge.invoke('openLocation', {
-        latitude: parseFloat(st.lat),
-        longitude: parseFloat(st.lng),
-        name: st.name,
-        address: '',
-        scale: 15
-      });
+      // 尝试微信原生地图；未认证域名的 openLocation 可能被拦截，回调失败或超时就降级到选择框
+      let answered = false;
+      try {
+        window.WeixinJSBridge.invoke('openLocation', {
+          latitude: parseFloat(st.lat),
+          longitude: parseFloat(st.lng),
+          name: st.name,
+          address: '',
+          scale: 15
+        }, function(res) {
+          answered = true;
+          if (!res || res.err_msg !== 'openLocation:ok') showSheet(st);
+        });
+      } catch (e) { showSheet(st); return; }
+      setTimeout(function() { if (!answered) showSheet(st); }, 1500);
     } else {
-      curLinks = LINKS[btn.dataset.stn];
-      document.getElementById('opt-amap').textContent = MAP_NAMES.amap;
-      document.getElementById('opt-baidu').textContent = MAP_NAMES.baidu;
-      document.getElementById('opt-qq').textContent = MAP_NAMES.qq;
-      mask.classList.add('show'); sheet.classList.add('show');
+      showSheet(st);
     }
   });
 });
